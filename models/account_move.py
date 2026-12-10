@@ -40,3 +40,21 @@ class AccountMove(models.Model):
             'views':     [(False, 'form')],
             'target':    'current',
         }
+
+    def action_open_writeoff_wizard(self):
+        """Abre el asistente para dar por cancelado el saldo pendiente de este
+        comprobante (centavos de diferencia, descuentos, donaciones, etc.),
+        sin importar con qué medio se cobró. La decisión de cerrarlo o no es
+        siempre manual: no hay ningún monto a partir del cual esto se aplique
+        solo."""
+        self.ensure_one()
+        if self.currency_id.is_zero(self.amount_residual):
+            raise UserError(_('Este comprobante no tiene saldo pendiente.'))
+        return {
+            'name': _('Dar por cancelada'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'account.move.writeoff',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {'default_move_id': self.id},
+        }

@@ -21,4 +21,22 @@
         </field>
     </record>
 
+    <!-- Botón "Dar por cancelada": permite cerrar manualmente un saldo
+         pendiente (centavos de diferencia, descuento, donación) contra las
+         cuentas de diferencia correspondientes. Es siempre una decisión
+         manual del usuario, no hay ningún monto a partir del cual se
+         aplique solo. -->
+    <record id="view_account_move_writeoff_btn" model="ir.ui.view">
+        <field name="name">account.move.form.writeoff.btn</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@id='account_invoice_payment_btn']" position="after">
+                <button name="action_open_writeoff_wizard" type="object"
+                        string="Dar por cancelada"
+                        invisible="amount_residual == 0 or state != 'posted'"/>
+            </xpath>
+        </field>
+    </record>
+
 </odoo>
