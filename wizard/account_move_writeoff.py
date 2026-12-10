@@ -37,7 +37,12 @@ class AccountMoveWriteoff(models.TransientModel):
         move_id = self.env.context.get('default_move_id')
         if move_id:
             move = self.env['account.move'].browse(move_id)
-            res.setdefault('reason', 'ganancia' if move.amount_residual < 0 else 'perdida')
+            open_lines = move.line_ids.filtered(
+                lambda l: l.account_id.account_type in ('asset_receivable', 'liability_payable')
+                          and not l.reconciled
+            )
+            balance = sum(open_lines.mapped('balance'))
+            res.setdefault('reason', 'ganancia' if balance < 0 else 'perdida')
         return res
 
     def _get_writeoff_account(self):
@@ -60,8 +65,7 @@ class AccountMoveWriteoff(models.TransientModel):
         move = self.move_id
         if move.state != 'posted':
             raise UserError(_('El comprobante no está confirmado.'))
-        residual = move.amount_residual
-        if move.currency_id.is_zero(residual):
+        if move.currency_id.is_zero(move.amount_residual):
             raise UserError(_('Este comprobante no tiene saldo pendiente.'))
 
         open_lines = move.line_ids.filtered(
@@ -71,18 +75,25 @@ class AccountMoveWriteoff(models.TransientModel):
         if not open_lines:
             raise UserError(_('No encontré ninguna línea de cuenta corriente abierta en este comprobante.'))
 
+        # amount_residual es siempre una magnitud positiva (tanto en facturas
+        # como en notas de credito) — el signo real de a quien le queda
+        # debiendo esta plata esta en el balance (debito - credito) de la
+        # propia linea abierta, no en amount_residual.
         open_account = open_lines[0].account_id
         writeoff_account = self._get_writeoff_account()
-        amount = abs(residual)
+        balance = sum(open_lines.mapped('balance'))
+        amount = abs(balance)
+        if move.currency_id.is_zero(amount):
+            raise UserError(_('Este comprobante no tiene saldo pendiente.'))
         label = self.note or _('Cancelación de diferencia — %s', move.name)
 
-        if residual > 0:
-            # El comprobante tiene saldo a nuestro favor (nos deben/debemos cobrar):
-            # se cierra con un credito en la cuenta corriente y un debito en la
-            # cuenta del motivo elegido.
+        if balance > 0:
+            # Saldo deudor (nos deben cobrar): se cierra con un credito en la
+            # cuenta corriente y un debito en la cuenta del motivo elegido.
             open_line_vals = {'debit': 0.0, 'credit': amount}
             writeoff_line_vals = {'debit': amount, 'credit': 0.0}
         else:
+            # Saldo acreedor (le debemos a el/ella): al reves.
             open_line_vals = {'debit': amount, 'credit': 0.0}
             writeoff_line_vals = {'debit': 0.0, 'credit': amount}
 
