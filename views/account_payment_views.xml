@@ -32,6 +32,9 @@
                 <field name="card_brand"
                        invisible="journal_id.cash_session_kind != 'card'"
                        string="Red de tarjeta"/>
+                <field name="writeoff_the_difference"/>
+                <field name="writeoff_reason" invisible="not writeoff_the_difference"
+                       required="writeoff_the_difference"/>
             </xpath>
         </field>
     </record>

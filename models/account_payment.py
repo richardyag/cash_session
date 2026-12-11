@@ -1,6 +1,8 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
+from .account_move import WRITEOFF_REASONS
+
 
 CARD_BRANDS = [
     ('visa', 'Visa'),
@@ -90,6 +92,16 @@ class AccountPaymentRegister(models.TransientModel):
         CARD_BRANDS,
         string='Red de tarjeta',
     )
+    writeoff_the_difference = fields.Boolean(
+        string='Dar por cancelada la diferencia',
+        help='Si después de este pago queda un saldo pendiente (de más o de '
+             'menos), lo cierra contra la cuenta del motivo elegido en vez de '
+             'dejarlo abierto. Es una decisión manual: no se aplica solo por '
+             'ningún monto.',
+    )
+    writeoff_reason = fields.Selection(
+        WRITEOFF_REASONS, string='Motivo de la diferencia',
+    )
 
     def _create_payment_vals_from_wizard(self, batch_result):
         vals = super()._create_payment_vals_from_wizard(batch_result)
@@ -106,3 +118,18 @@ class AccountPaymentRegister(models.TransientModel):
         if self.card_brand:
             vals['card_brand'] = self.card_brand
         return vals
+
+    @api.onchange('writeoff_the_difference')
+    def _onchange_writeoff_the_difference(self):
+        if self.writeoff_the_difference and not self.writeoff_reason:
+            self.writeoff_reason = 'ganancia' if self.payment_difference < 0 else 'perdida'
+
+    def action_create_payments(self):
+        res = super().action_create_payments()
+        if self.writeoff_the_difference:
+            if not self.writeoff_reason:
+                raise UserError(_('Elegí el motivo de la diferencia.'))
+            moves = self.line_ids.mapped('move_id')
+            for move in moves:
+                move.action_writeoff_residual(self.writeoff_reason)
+        return res
