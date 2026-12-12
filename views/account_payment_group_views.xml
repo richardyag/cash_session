@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- El "Recibo" (yaguven_payment_group) es lo que abre el boton
+         "Registrar Pago" de las facturas acá. Se agrega el mismo checkbox
+         "Dar por cancelada" que ya existe en la factura y en el wizard
+         nativo, para que funcione también desde este flujo. -->
+    <record id="view_account_payment_group_form_inherit_cash_session" model="ir.ui.view">
+        <field name="name">account.payment.group.form.cash.session</field>
+        <field name="model">account.payment.group</field>
+        <field name="inherit_id" ref="yaguven_payment_group.view_account_payment_group_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='net_to_cancel_amount']" position="after">
+                <field name="writeoff_the_difference" readonly="state != 'draft'"/>
+                <field name="writeoff_reason" readonly="state != 'draft'"
+                       invisible="not writeoff_the_difference"
+                       required="writeoff_the_difference"/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>
