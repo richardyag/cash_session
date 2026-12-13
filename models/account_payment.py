@@ -125,11 +125,17 @@ class AccountPaymentRegister(models.TransientModel):
             self.writeoff_reason = 'ganancia' if self.payment_difference < 0 else 'perdida'
 
     def action_create_payments(self):
-        res = super().action_create_payments()
+        # Se setean los campos nativos de "diferencia de pago" (ocultos en
+        # esta instalación, pero funcionales) ANTES de crear el pago, para
+        # que la cancelación quede en el mismo movimiento que el pago real
+        # — no como un segundo pago ni un asiento suelto.
         if self.writeoff_the_difference:
             if not self.writeoff_reason:
                 raise UserError(_('Elegí el motivo de la diferencia.'))
-            moves = self.line_ids.mapped('move_id')
-            for move in moves:
-                move.action_writeoff_residual(self.writeoff_reason)
-        return res
+            account = self.env['account.move'].resolve_writeoff_account(
+                self.writeoff_reason, self.company_id)
+            self.payment_difference_handling = 'reconcile'
+            self.writeoff_account_id = account.id
+            if not self.writeoff_label:
+                self.writeoff_label = _('Cancelación de diferencia (%s)', dict(WRITEOFF_REASONS)[self.writeoff_reason])
+        return super().action_create_payments()

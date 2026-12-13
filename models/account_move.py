@@ -1,4 +1,4 @@
-from odoo import fields, models, _
+from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
 
@@ -23,75 +23,56 @@ WRITEOFF_ACCOUNT_NAMES = {
 class AccountMove(models.Model):
     _inherit = 'account.move'
 
-    def _get_writeoff_account(self, reason):
-        self.ensure_one()
+    @api.model
+    def resolve_writeoff_account(self, reason, company):
+        """Busca la cuenta del motivo elegido para una compañía. Se usa tanto
+        desde la factura (self.company_id) como desde el wizard de pago
+        (company_id del pago), por eso recibe la compañía como parámetro."""
         name = WRITEOFF_ACCOUNT_NAMES[reason]
         account = self.env['account.account'].search([
             ('name', '=', name),
-            ('company_ids', 'in', self.company_id.id),
+            ('company_ids', 'in', company.id),
         ], limit=1)
         if not account:
             raise UserError(_(
                 'No existe la cuenta "%(name)s" para la compañía %(company)s. '
                 'Hay que crearla antes de poder usar este motivo.',
-                name=name, company=self.company_id.name,
+                name=name, company=company.name,
             ))
         return account
+
+    def _get_writeoff_account(self, reason):
+        self.ensure_one()
+        return self.resolve_writeoff_account(reason, self.company_id)
 
     def action_writeoff_residual(self, reason, note=None):
         """Cierra el saldo pendiente de este comprobante contra la cuenta del
         motivo elegido (Ganancia/Pérdida/Descuento/Donación). Siempre una
-        decisión manual — nunca se llama sola a partir de ningún monto."""
+        decisión manual — nunca se llama sola a partir de ningún monto.
+
+        Se implementa generando un account.payment de $0 a través del
+        asistente nativo de Odoo (account.payment.register), usando sus
+        campos de "diferencia de pago" (ocultos en la pantalla en esta
+        instalación, pero funcionales) para que la cancelación quede
+        registrada como un pago real — no como un asiento contable suelto —
+        y así aparezca correctamente en el seguimiento de la sesión de caja
+        (que solo rastrea account.payment, ver cash_session._compute_session_payments)."""
         self.ensure_one()
         if self.currency_id.is_zero(self.amount_residual):
             return
 
-        open_lines = self.line_ids.filtered(
-            lambda l: l.account_id.account_type in ('asset_receivable', 'liability_payable')
-                      and not l.reconciled
-        )
-        if not open_lines:
-            raise UserError(_('No encontré ninguna línea de cuenta corriente abierta en este comprobante.'))
-
-        # amount_residual es siempre una magnitud positiva (tanto en facturas
-        # como en notas de credito) — el signo real de a quien le queda
-        # debiendo esta plata esta en el balance (debito - credito) de la
-        # propia linea abierta, no en amount_residual.
-        open_account = open_lines[0].account_id
         writeoff_account = self._get_writeoff_account(reason)
-        balance = sum(open_lines.mapped('balance'))
-        amount = abs(balance)
-        if self.currency_id.is_zero(amount):
-            return
         label = note or _('Cancelación de diferencia — %s', self.name)
 
-        if balance > 0:
-            open_line_vals = {'debit': 0.0, 'credit': amount}
-            writeoff_line_vals = {'debit': amount, 'credit': 0.0}
-        else:
-            open_line_vals = {'debit': amount, 'credit': 0.0}
-            writeoff_line_vals = {'debit': 0.0, 'credit': amount}
-
-        journal = self.env['account.journal'].search([
-            ('type', '=', 'general'), ('company_id', '=', self.company_id.id),
-        ], limit=1)
-        if not journal:
-            raise UserError(_('No encontré un diario de "Operaciones varias" (MISC) para %s.', self.company_id.name))
-
-        writeoff_move = self.env['account.move'].create({
-            'move_type': 'entry',
-            'journal_id': journal.id,
-            'company_id': self.company_id.id,
-            'ref': label,
-            'line_ids': [
-                (0, 0, dict(open_line_vals, account_id=open_account.id, partner_id=self.partner_id.id, name=label)),
-                (0, 0, dict(writeoff_line_vals, account_id=writeoff_account.id, partner_id=self.partner_id.id, name=label)),
-            ],
+        wiz = self.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=self.ids,
+        ).create({
+            'amount': 0.0,
+            'payment_difference_handling': 'reconcile',
+            'writeoff_account_id': writeoff_account.id,
+            'writeoff_label': label,
         })
-        writeoff_move.action_post()
-
-        new_line = writeoff_move.line_ids.filtered(lambda l: l.account_id == open_account)
-        (open_lines + new_line).reconcile()
+        wiz.action_create_payments()
 
     def action_open_payment_group(self):
         """Abre el formulario de Recibo (account.payment.group) pre-cargando
