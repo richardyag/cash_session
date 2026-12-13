@@ -9,15 +9,17 @@ WRITEOFF_REASONS = [
     ('donacion', 'Donación'),
 ]
 
-# Nombre de la cuenta a usar por motivo. Se busca por nombre + compañía en
-# vez de guardar el id, para no atarse a un id que difiere entre bases
-# (TEST/PROD) ni entre compañías (Comercial / S.A.).
-WRITEOFF_ACCOUNT_NAMES = {
-    'ganancia': 'Diferencia de caja - Ganancia',
-    'perdida': 'Diferencia de caja - Pérdida',
-    'descuento': 'Descuento por pronto pago - Pérdida',
-    'donacion': 'Donaciones otorgadas',
+# Campo de res.company (Ajustes → Contabilidad → "Dar por cancelada") donde
+# está configurada la cuenta a usar para cada motivo. Configurable por el
+# cliente sin tocar código — ver res_company.py / res_config_settings.py.
+WRITEOFF_ACCOUNT_FIELDS = {
+    'ganancia': 'cash_difference_income_account_id',
+    'perdida': 'cash_difference_account_id',
+    'descuento': 'writeoff_discount_account_id',
+    'donacion': 'writeoff_donation_account_id',
 }
+
+WRITEOFF_REASON_LABELS = dict(WRITEOFF_REASONS)
 
 
 class AccountMove(models.Model):
@@ -25,19 +27,17 @@ class AccountMove(models.Model):
 
     @api.model
     def resolve_writeoff_account(self, reason, company):
-        """Busca la cuenta del motivo elegido para una compañía. Se usa tanto
-        desde la factura (self.company_id) como desde el wizard de pago
+        """Busca la cuenta del motivo elegido para una compañía, configurada
+        en Ajustes → Contabilidad → "Dar por cancelada". Se usa tanto desde
+        la factura (self.company_id) como desde el wizard de pago
         (company_id del pago), por eso recibe la compañía como parámetro."""
-        name = WRITEOFF_ACCOUNT_NAMES[reason]
-        account = self.env['account.account'].search([
-            ('name', '=', name),
-            ('company_ids', 'in', company.id),
-        ], limit=1)
+        account = getattr(company, WRITEOFF_ACCOUNT_FIELDS[reason])
         if not account:
             raise UserError(_(
-                'No existe la cuenta "%(name)s" para la compañía %(company)s. '
-                'Hay que crearla antes de poder usar este motivo.',
-                name=name, company=company.name,
+                'No hay ninguna cuenta configurada para el motivo "%(reason)s" '
+                'en %(company)s. Configurala en Ajustes → Contabilidad → '
+                '"Dar por cancelada".',
+                reason=WRITEOFF_REASON_LABELS[reason], company=company.name,
             ))
         return account
 

@@ -16,3 +16,11 @@ class ResConfigSettings(models.TransientModel):
         related='company_id.cash_central_journal_id',
         readonly=False,
     )
+    writeoff_discount_account_id = fields.Many2one(
+        related='company_id.writeoff_discount_account_id',
+        readonly=False,
+    )
+    writeoff_donation_account_id = fields.Many2one(
+        related='company_id.writeoff_donation_account_id',
+        readonly=False,
+    )

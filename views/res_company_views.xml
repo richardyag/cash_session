@@ -25,6 +25,30 @@
                         </div>
                     </div>
                 </setting>
+                <setting string="Dar por cancelada" help="Cuentas usadas al cancelar manualmente el saldo pendiente de un comprobante, según el motivo elegido.">
+                    <div class="content-group">
+                        <div class="row mt16">
+                            <label for="cash_difference_income_account_id" string="Motivo: Ganancia" class="col-3 o_light_label"/>
+                            <field name="cash_difference_income_account_id"
+                                   options="{'no_create': True}"/>
+                        </div>
+                        <div class="row mt8">
+                            <label for="cash_difference_account_id" string="Motivo: Pérdida" class="col-3 o_light_label"/>
+                            <field name="cash_difference_account_id"
+                                   options="{'no_create': True}"/>
+                        </div>
+                        <div class="row mt8">
+                            <label for="writeoff_discount_account_id" string="Motivo: Descuento" class="col-3 o_light_label"/>
+                            <field name="writeoff_discount_account_id"
+                                   options="{'no_create': True}"/>
+                        </div>
+                        <div class="row mt8">
+                            <label for="writeoff_donation_account_id" string="Motivo: Donación" class="col-3 o_light_label"/>
+                            <field name="writeoff_donation_account_id"
+                                   options="{'no_create': True}"/>
+                        </div>
+                    </div>
+                </setting>
             </xpath>
         </field>
     </record>
@@ -38,6 +62,8 @@
                 <field name="cash_difference_account_id" invisible="1"/>
                 <field name="cash_difference_income_account_id" invisible="1"/>
                 <field name="cash_central_journal_id" invisible="1"/>
+                <field name="writeoff_discount_account_id" invisible="1"/>
+                <field name="writeoff_donation_account_id" invisible="1"/>
             </xpath>
         </field>
     </record>
