@@ -84,7 +84,7 @@ class AccountPaymentGroup(models.Model):
         ).create({
             'amount': pay.amount,
             'journal_id': pay.journal_id.id,
-            'date': pay.date,
+            'payment_date': pay.date,
             'payment_difference_handling': 'reconcile',
             'writeoff_account_id': account.id,
             'writeoff_label': self.communication or _('Cancelación de diferencia — %s', move.name),
